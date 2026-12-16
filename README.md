@@ -30,6 +30,28 @@ engine sound, is generated in code.
   gas/brake pedals, a D/R gear button, horn, lights and 3 camera modes.
 - Procedural engine and horn sound. Progress autosaves.
 
+## École de conduite : la marche arrière
+
+Pause menu (**II**) → **École : apprendre la marche arrière**. The school is in French.
+
+- **Théorie illustrée** (6 pages with diagrams): why the trailer goes the opposite
+  way to the wheel, the "hand at the bottom of the wheel" trick, following the
+  trailer to straighten it, going slowly, pulling forward when the angle is too
+  big, and the 90° dock method.
+- **4 leçons** in a closed yard with cones: straight back, offset to the right,
+  offset to the left, and a 90° dock.
+- **Moniteur en direct**: while you reverse, a coach tells you exactly what to do
+  ("Tournez le volant à GAUCHE", "Suivez la remorque", "Trop d'angle ! Avancez…").
+  A green marker on the steering wheel shows the recommended wheel position, an
+  angle gauge shows the trailer with a green "ghost" at the recommended angle, and
+  a dotted line shows the ideal path.
+- Your best time for each lesson is saved. In normal play, an angle gauge also
+  appears whenever you are in reverse.
+
+| Lesson with live coach | Theory |
+|---|---|
+| ![](docs/screenshot-lesson.png) | ![](docs/screenshot-theory.png) |
+
 ## How to play
 
 1. You start in **Northport**. Drive into the **yellow DEPOT** square and stop
@@ -74,3 +96,4 @@ Or open the folder in Android Studio and press **Run**.
 | `Renderer.kt` | World rendering (camera, roads, vehicles, day/night) |
 | `Hud.kt` | Controls, gauges, minimap, map, job board and pause menu |
 | `EngineSound.kt` | Synthesized engine and horn audio |
+| `Training.kt` | Reversing lessons, theory pages and the live coach |

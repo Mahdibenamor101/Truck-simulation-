@@ -99,8 +99,23 @@ class Game(private val prefs: SharedPreferences) {
     val circles = FloatArray(16)
     var nCircles = 0
 
+    // Reversing school.
+    var showTraining = false
+    var theoryPage = -1
+    var lesson: Lesson? = null
+    /** 0 = intro screen, 1 = driving, 2 = success, 3 = failed. */
+    var lessonState = 0
+    var lessonTime = 0f
+    var lessonFail = ""
+    var lessonsDone = 0
+    val bestTimes = FloatArray(LESSONS.size)
+    val coach = Coach()
+    private var snapshot: FloatArray? = null
+
     val stopped: Boolean get() = abs(truck.v) < 0.5f
-    val modal: Boolean get() = paused || showMap || showJobs
+    val modal: Boolean
+        get() = paused || showMap || showJobs || showTraining || theoryPage >= 0 ||
+            (lesson != null && lessonState != 1)
 
     fun say(msg: String, time: Float = 3.5f) {
         message = msg
@@ -166,7 +181,7 @@ class Game(private val prefs: SharedPreferences) {
             t.h = ph
             t.ta = pta
             t.v = -t.v * 0.1f
-            if (impact > 1.5f) {
+            if (impact > 1.5f && lesson == null) {
                 val d = (impact - 1.5f) * 1.6f
                 t.damage = min(100f, t.damage + d)
                 say("Crash! Damage +${max(1, d.toInt())}%")
@@ -184,6 +199,12 @@ class Game(private val prefs: SharedPreferences) {
         shake = max(0f, shake - dt * 2f)
 
         traffic.update(dt, circles, nCircles)
+
+        val les = lesson
+        if (les != null) {
+            updateLesson(les, dt, jack, st)
+            return
+        }
 
         // Zones.
         val fx = cos(t.h)
@@ -209,6 +230,101 @@ class Game(private val prefs: SharedPreferences) {
         } else if (t.fuel > 0f) {
             fuelWarned = false
         }
+    }
+
+    // ---------------------------------------------------------------- reversing school
+
+    fun startLesson(index: Int) {
+        if (snapshot == null) {
+            snapshot = floatArrayOf(truck.x, truck.y, truck.h, truck.ta, truck.fuel, truck.damage, if (truck.reverse) 1f else 0f)
+        }
+        val les = LESSONS[index]
+        lesson = les
+        truck.placeAt(les.spawnX, les.spawnY, les.spawnH)
+        truck.revMax = 2.8f
+        truck.fuel = Truck.FUEL_CAP
+        lessonState = 0
+        lessonTime = 0f
+        lessonFail = ""
+        coach.reset(truck)
+        route.clear()
+        routeTarget = null
+        currentCity = null
+        inDepot = false
+        inFuel = false
+        showTraining = false
+        paused = false
+        theoryPage = -1
+        nCircles = computeCircles()
+    }
+
+    fun beginLessonDriving() {
+        lessonState = 1
+    }
+
+    fun restartLesson() {
+        val les = lesson ?: return
+        startLesson(LESSONS.indexOf(les))
+        lessonState = 1
+    }
+
+    fun exitLesson() {
+        val snap = snapshot
+        lesson = null
+        lessonState = 0
+        truck.revMax = Truck.REV_MAX
+        if (snap != null) {
+            truck.placeAt(snap[0], snap[1], snap[2])
+            truck.ta = snap[3]
+            truck.fuel = snap[4]
+            truck.damage = snap[5]
+        }
+        snapshot = null
+        nCircles = computeCircles()
+        paused = false
+        showTraining = true
+        updateRoute()
+    }
+
+    private fun updateLesson(les: Lesson, dt: Float, jack: Boolean, steer: Float) {
+        lessonTime += dt
+        coach.update(truck, les, steer)
+        // Left the exercise area?
+        for (i in 0 until nCircles) {
+            val x = circles[2 * i]
+            val y = circles[2 * i + 1]
+            var inside = false
+            for (a in les.areas) if (a.contains(x, y)) { inside = true; break }
+            if (!inside) {
+                failLesson("Vous êtes sorti de la zone (les cônes).")
+                return
+            }
+        }
+        if (jack) {
+            failLesson("Portefeuille ! La remorque s'est pliée à fond (jackknife).")
+            return
+        }
+        val t = truck
+        val tx = cos(t.ta)
+        val ty = sin(t.ta)
+        val fx = t.hitchX() + tx * 1.2f
+        val fy = t.hitchY() + ty * 1.2f
+        val rx = t.hitchX() - tx * 12.4f
+        val ry = t.hitchY() - ty * 12.4f
+        val aligned = abs(wrapAngle(t.ta - les.goalTa)) < 0.17f
+        if (les.goal.contains(fx, fy) && les.goal.contains(rx, ry) && aligned && abs(t.v) < 0.3f) {
+            lessonState = 2
+            val i = LESSONS.indexOf(les)
+            lessonsDone = lessonsDone or (1 shl i)
+            if (bestTimes[i] <= 0f || lessonTime < bestTimes[i]) bestTimes[i] = lessonTime
+            save()
+        }
+    }
+
+    private fun failLesson(reason: String) {
+        lessonFail = reason
+        lessonState = 3
+        truck.v = 0f
     }
 
     fun updateRoute() {
@@ -374,6 +490,10 @@ class Game(private val prefs: SharedPreferences) {
     // ---------------------------------------------------------------- save
 
     fun newGame() {
+        lesson = null
+        snapshot = null
+        lessonState = 0
+        truck.revMax = Truck.REV_MAX
         money = 3000f
         timeMin = 8 * 60f
         job = null
@@ -396,12 +516,16 @@ class Game(private val prefs: SharedPreferences) {
         val e = prefs.edit()
         e.putFloat("money", money)
         e.putFloat("time", timeMin)
-        e.putFloat("x", truck.x)
-        e.putFloat("y", truck.y)
-        e.putFloat("h", truck.h)
-        e.putFloat("ta", truck.ta)
-        e.putFloat("fuel", truck.fuel)
-        e.putFloat("damage", truck.damage)
+        // During a lesson, save the free-roam position instead of the yard.
+        val snap = snapshot
+        e.putFloat("x", snap?.get(0) ?: truck.x)
+        e.putFloat("y", snap?.get(1) ?: truck.y)
+        e.putFloat("h", snap?.get(2) ?: truck.h)
+        e.putFloat("ta", snap?.get(3) ?: truck.ta)
+        e.putFloat("fuel", snap?.get(4) ?: truck.fuel)
+        e.putFloat("damage", snap?.get(5) ?: truck.damage)
+        e.putInt("lessonsDone", lessonsDone)
+        for (i in bestTimes.indices) e.putFloat("best$i", bestTimes[i])
         e.putInt("deliveries", deliveries)
         e.putFloat("odo", odometer)
         e.putBoolean("tilt", tiltMode)
@@ -441,6 +565,8 @@ class Game(private val prefs: SharedPreferences) {
         tiltMode = prefs.getBoolean("tilt", false)
         soundOn = prefs.getBoolean("sound", true)
         camMode = prefs.getInt("cam", 0)
+        lessonsDone = prefs.getInt("lessonsDone", 0)
+        for (i in bestTimes.indices) bestTimes[i] = prefs.getFloat("best$i", 0f)
         if (prefs.contains("jFrom")) {
             val n = world.cities.size
             val from = prefs.getInt("jFrom", 0).coerceIn(0, n - 1)

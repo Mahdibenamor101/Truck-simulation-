@@ -186,6 +186,8 @@ class Renderer(private val game: Game) {
             }
         }
 
+        drawYard(c)
+
         // GPS route.
         if (game.route.isNotEmpty()) {
             stroke.color = col(0x8800E5FF)
@@ -222,7 +224,7 @@ class Renderer(private val game: Game) {
         drawTruck(c)
 
         // Night.
-        val dark = darkness(game.timeMin)
+        val dark = if (game.lesson != null) 0f else darkness(game.timeMin)
         if (dark > 0.01f) {
             c.drawColor(Color.argb((dark * 255).toInt(), 8, 12, 35))
             for (city in world.cities) {
@@ -267,6 +269,63 @@ class Renderer(private val game: Game) {
             text.color = Color.WHITE
             c.drawText(city.name.uppercase(), pt[0], pt[1], text)
         }
+    }
+
+    private fun drawYard(c: Canvas) {
+        if (!visRect(YARD_X, YARD_Y, YARD_X + YARD_W, YARD_Y + YARD_H)) return
+        fill.color = SIDEWALK
+        c.drawRect(YARD_X - 4f, YARD_Y - 4f, YARD_X + YARD_W + 4f, YARD_Y + YARD_H + 4f, fill)
+        fill.color = col(0xFF55595E)
+        c.drawRect(YARD_X, YARD_Y, YARD_X + YARD_W, YARD_Y + YARD_H, fill)
+        val active = game.lesson
+        for (les in LESSONS) {
+            val isActive = les === active
+            // Lane markings for every exercise; cones only for the active one.
+            stroke.color = if (isActive) col(0xFFF5F5F5) else col(0x66F5F5F5)
+            stroke.strokeWidth = 0.3f
+            for (a in les.areas) c.drawRect(a, stroke)
+            drawZone(c, les.goal, col(0xFF66BB6A), isActive)
+            if (!isActive) continue
+            fill.color = col(0xFFFF6D00)
+            for (a in les.areas) {
+                var x = a.left
+                while (x <= a.right) {
+                    cone(c, x, a.top, les)
+                    cone(c, x, a.bottom, les)
+                    x += 5f
+                }
+                var y = a.top
+                while (y <= a.bottom) {
+                    cone(c, a.left, y, les)
+                    cone(c, a.right, y, les)
+                    y += 5f
+                }
+            }
+            // Ideal path of the trailer axle (dotted).
+            fill.color = col(0x8800E5FF)
+            val wps = les.waypoints
+            val t = game.truck
+            var lx = t.hitchX() - cos(t.ta) * Truck.TRAILER_LEN
+            var ly = t.hitchY() - sin(t.ta) * Truck.TRAILER_LEN
+            for (k in game.coach.waypoint until wps.size / 2) {
+                val nx = wps[2 * k]
+                val ny = wps[2 * k + 1]
+                val d = hypot(nx - lx, ny - ly)
+                var s = 2f
+                while (s < d) {
+                    c.drawCircle(lx + (nx - lx) * s / d, ly + (ny - ly) * s / d, 0.35f, fill)
+                    s += 3f
+                }
+                lx = nx
+                ly = ny
+            }
+        }
+    }
+
+    private fun cone(c: Canvas, x: Float, y: Float, les: Lesson) {
+        // Skip cones where two areas join (e.g. the dock entrance).
+        for (a in les.areas) if (x > a.left + 0.5f && x < a.right - 0.5f && y > a.top + 0.5f && y < a.bottom - 0.5f) return
+        c.drawCircle(x, y, 0.45f, fill)
     }
 
     private fun drawGlow(c: Canvas, x: Float, y: Float, r: Float) {

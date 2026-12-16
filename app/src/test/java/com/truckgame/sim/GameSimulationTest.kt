@@ -11,6 +11,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 @RunWith(RobolectricTestRunner::class)
 class GameSimulationTest {
@@ -93,5 +95,36 @@ class GameSimulationTest {
         g2.load()
         assertEquals(12345f, g2.money, 0.01f)
         assertEquals(12f, g2.truck.damage, 0.01f)
+    }
+
+    /** Following the coach's advice exactly must complete every reversing lesson. */
+    @Test
+    fun coachCompletesEveryLesson() {
+        val g = newGame()
+        for (i in LESSONS.indices) {
+            g.startLesson(i)
+            g.beginLessonDriving()
+            var steer = 0f
+            var t = 0f
+            while (t < 300f && g.lessonState == 1) {
+                val tr = g.truck
+                if (!tr.reverse && g.stopped) g.toggleReverse()
+                steer += clampF(g.coach.desiredSteer - steer, -0.1f, 0.1f)
+                g.steerInput = steer
+                val tx = cos(tr.ta)
+                val ty = sin(tr.ta)
+                val goal = g.lesson!!.goal
+                val inGoal = goal.contains(tr.hitchX() + tx * 1.2f, tr.hitchY() + ty * 1.2f) &&
+                    goal.contains(tr.hitchX() - tx * 12.4f, tr.hitchY() - ty * 12.4f)
+                g.throttle = if (!inGoal && abs(tr.v) < 1.8f) 0.5f else 0f
+                g.brake = if (inGoal) 1f else 0f
+                g.update(1f / 60f)
+                t += 1f / 60f
+            }
+            assertEquals("lesson ${i + 1}: ${g.lessonFail}", 2, g.lessonState)
+        }
+        g.exitLesson()
+        assertNull(g.lesson)
+        assertEquals((1 shl LESSONS.size) - 1, g.lessonsDone)
     }
 }

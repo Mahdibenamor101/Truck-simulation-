@@ -28,6 +28,8 @@ class Truck {
     var cargoMass = 0f
     var braking = false
     var throttleUsed = 0f
+    /** Reverse speed limit (lowered during reversing lessons). */
+    var revMax = REV_MAX
 
     companion object {
         const val FUEL_CAP = 400f
@@ -69,7 +71,7 @@ class Truck {
         val engineEff = 1f - damage * 0.004f
         var drive = thr * min(MAX_FORCE, POWER * engineEff / max(speed, 1f))
         if (!reverse && v > GOVERNOR) drive = 0f
-        if (reverse && v < -REV_MAX) drive = 0f
+        if (reverse && v < -revMax) drive = 0f
         if (reverse) drive = -drive
 
         // Resistances.

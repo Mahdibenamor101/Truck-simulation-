@@ -171,7 +171,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             synchronized(game) {
                 when {
+                    game.theoryPage >= 0 -> game.theoryPage = -1
                     game.showMap -> game.showMap = false
+                    game.showTraining -> game.showTraining = false
                     game.showJobs -> game.showJobs = false
                     game.paused -> return super.onKeyDown(keyCode, event)
                     else -> {

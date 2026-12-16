@@ -223,6 +223,7 @@ class World {
                 val hw = 6f + rng.nextFloat() * 12f
                 val hh = 6f + rng.nextFloat() * 12f
                 if (x - hw < 20f || y - hh < 20f || x + hw > WORLD_W - 20f || y + hh > WORLD_H - 20f) return@repeat
+                if (inYard(x, y, 30f + hw)) return@repeat
                 if (abs(x - c.x) < PLAZA_HALF + hw + 6f && abs(y - c.y) < PLAZA_HALF + hh + 6f) return@repeat
                 if (nearRoad(x, y, ROAD_HALF + hypot(hw, hh) + 4f)) return@repeat
                 if (overlapsAny(x, y, hw + 4f, hh + 4f)) return@repeat
@@ -235,6 +236,7 @@ class World {
         val colors = longArrayOf(0xFF2E7D32, 0xFF33691E, 0xFF388E3C, 0xFF1B5E20, 0xFF558B2F)
         fun tryTree(x: Float, y: Float) {
             if (x < 30f || y < 30f || x > WORLD_W - 30f || y > WORLD_H - 30f) return
+            if (inYard(x, y, 25f)) return
             for (c in cities) if (abs(x - c.x) < 280f && abs(y - c.y) < 280f) return
             if (nearRoad(x, y, ROAD_HALF + 9f)) return
             val r = 1.6f + rng.nextFloat() * 1.8f
@@ -335,6 +337,7 @@ class World {
     }
 
     fun isPaved(px: Float, py: Float): Boolean {
+        if (inYard(px, py)) return true
         if (cityAt(px, py) != null) return true
         return nearRoad(px, py, ROAD_HALF + 1.5f)
     }
